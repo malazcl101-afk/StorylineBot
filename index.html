@@ -343,3 +343,311 @@
                         unit: "mm",
                         format: "a4"
                     });
+
+                    const pageWidth = 210;
+                    const pageHeight = 297;
+
+                    const addImageToDoc = (imageData, isFirstPage) => {
+                        if (!isFirstPage) doc.addPage();
+                        doc.addImage(imageData, 'PNG', 0, 0, pageWidth, pageHeight);
+                    };
+
+                    if (storyData.cover.generatedImage) {
+                        addImageToDoc(storyData.cover.generatedImage, true);
+                    }
+
+                    let firstPageAdded = !!storyData.cover.generatedImage;
+                    
+                    storyData.pages.forEach((page, index) => {
+                        if (page.generatedImage) {
+                            addImageToDoc(page.generatedImage, !firstPageAdded);
+                            firstPageAdded = true;
+                        }
+                    });
+
+                    doc.save(`${storyData.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.pdf`);
+
+                } catch (err) {
+                    console.error(err);
+                    alert("Failed to generate PDF. " + err.message);
+                } finally {
+                    setIsPdfGenerating(false);
+                }
+            };
+
+            if (!hasKey) {
+                return (
+                    <div className="min-h-screen flex items-center justify-center p-4">
+                        <div className="glass-panel p-8 rounded-xl max-w-md w-full shadow-2xl">
+                            <h1 className="text-3xl font-bold mb-2 text-blue-400">Storyline Bot</h1>
+                            <p className="text-gray-400 mb-6 text-sm">Enter your Gemini API Key to begin. (Google AI Studio)</p>
+                            <form onSubmit={handleKeySubmit} className="space-y-4">
+                                <input 
+                                    type="password" 
+                                    value={apiKey}
+                                    onChange={(e) => setApiKey(e.target.value)}
+                                    placeholder="Paste your API Key here"
+                                    className="w-full p-3 rounded bg-gray-800 border border-gray-600 focus:border-blue-500 outline-none text-white"
+                                />
+                                <button type="submit" className="w-full bg-blue-600 hover:bg-blue-500 py-3 rounded font-bold transition">
+                                    Start Bot
+                                </button>
+                                <div className="text-xs text-gray-500 text-center mt-2">
+                                    Keys are not stored properly and only used for this session.
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen p-4 md:p-8 max-w-6xl mx-auto">
+                    {/* Header */}
+                    <div className="flex justify-between items-center mb-8 glass-panel p-4 rounded-lg">
+                        <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+                            ✨ Visual Storyline Bot
+                        </h1>
+                        <button onClick={() => setHasKey(false)} className="text-xs text-red-400 hover:text-red-300">
+                            Change API Key
+                        </button>
+                    </div>
+
+                    {/* Controls */}
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-6 mb-8">
+                        {/* Input Panel */}
+                        <div className="md:col-span-4 glass-panel p-6 rounded-xl space-y-6 h-fit">
+                            <div>
+                                <h3 className="text-sm font-semibold text-gray-400 uppercase mb-3">1. Input Mode</h3>
+                                <div className="flex bg-gray-800 rounded p-1">
+                                    <button 
+                                        onClick={() => setMode('text')}
+                                        className={`flex-1 py-2 rounded text-sm font-medium transition ${mode === 'text' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white'}`}
+                                    >
+                                        Text Idea
+                                    </button>
+                                    <button 
+                                        onClick={() => setMode('image')}
+                                        className={`flex-1 py-2 rounded text-sm font-medium transition ${mode === 'image' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white'}`}
+                                    >
+                                        Image Reference
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <h3 className="text-sm font-semibold text-gray-400 uppercase mb-3">2. Content Style</h3>
+                                <div className="space-y-2">
+                                    <label className="flex items-center space-x-3 cursor-pointer p-2 rounded hover:bg-gray-800 transition">
+                                        <input 
+                                            type="radio" 
+                                            checked={styleMode === 'color'} 
+                                            onChange={() => setStyleMode('color')}
+                                            className="text-blue-500 focus:ring-blue-500"
+                                        />
+                                        <div>
+                                            <span className="block text-sm font-bold">Color Illustrations</span>
+                                            <span className="block text-xs text-gray-500">Vibrant, full-scene art</span>
+                                        </div>
+                                    </label>
+                                    <label className="flex items-center space-x-3 cursor-pointer p-2 rounded hover:bg-gray-800 transition">
+                                        <input 
+                                            type="radio" 
+                                            checked={styleMode === 'coloring_page'} 
+                                            onChange={() => setStyleMode('coloring_page')}
+                                            className="text-blue-500 focus:ring-blue-500"
+                                        />
+                                        <div>
+                                            <span className="block text-sm font-bold">Coloring Pages</span>
+                                            <span className="block text-xs text-gray-500">Black & white line art</span>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div>
+                                <h3 className="text-sm font-semibold text-gray-400 uppercase mb-3">3. Your Content</h3>
+                                {mode === 'text' ? (
+                                    <textarea 
+                                        className="w-full h-32 bg-gray-900 border border-gray-700 rounded p-3 text-sm focus:border-blue-500 outline-none"
+                                        placeholder="E.g. A brave little robot looking for a spare part in a futuristic city..."
+                                        value={inputText}
+                                        onChange={(e) => setInputText(e.target.value)}
+                                    ></textarea>
+                                ) : (
+                                    <div className="border-2 border-dashed border-gray-700 rounded-lg p-6 text-center hover:border-blue-500 transition cursor-pointer relative">
+                                        <input 
+                                            type="file" 
+                                            accept="image/*"
+                                            onChange={handleImageUpload}
+                                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                        />
+                                        {imageBase64 ? (
+                                            <img src={imageBase64} alt="Preview" className="max-h-32 mx-auto rounded shadow-lg" />
+                                        ) : (
+                                            <div className="text-gray-500">
+                                                <svg className="w-8 h-8 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                                                <span className="text-xs">Upload Reference Image</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            <button 
+                                onClick={generateStoryline}
+                                disabled={loading}
+                                className={`w-full py-4 rounded-lg font-bold text-lg shadow-lg transition transform active:scale-95 flex justify-center items-center ${loading ? 'bg-gray-700 cursor-not-allowed' : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500'}`}
+                            >
+                                {loading ? <div className="loader mr-2 border-t-white"></div> : '✨ Generate Storyline'}
+                            </button>
+                            {error && (
+                                <div className="p-3 bg-red-900/50 border border-red-500/50 rounded text-red-200 text-xs mt-4">
+                                    {error}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Output Panel */}
+                        <div className="md:col-span-8 space-y-4">
+                            {!storyData && !loading && (
+                                <div className="h-full flex flex-col items-center justify-center glass-panel rounded-xl p-10 text-gray-500">
+                                    <div className="text-6xl mb-4">📖</div>
+                                    <h2 className="text-xl font-semibold">Your Story Awaits</h2>
+                                    <p className="text-sm mt-2">Configure your settings and click generate to build your 25-30 page book.</p>
+                                </div>
+                            )}
+
+                            {storyData && (
+                                <div className="space-y-8">
+                                    {/* Action Header */}
+                                    <div className="flex flex-col md:flex-row justify-between items-center bg-gray-800/50 p-4 rounded-lg border border-gray-700">
+                                        <div>
+                                            <h2 className="text-xl font-bold text-white">{storyData.title}</h2>
+                                            <span className="text-xs text-gray-400">{storyData.pages.length} Pages • A4 Portrait</span>
+                                            <div className="mt-1 text-xs text-gray-500 italic">
+                                                <span className="text-blue-400 font-bold">Character: </span>
+                                                {storyData.character_bible.substring(0, 80)}...
+                                            </div>
+                                        </div>
+                                        <div className="mt-3 md:mt-0 w-full md:w-auto flex flex-col md:flex-row gap-3">
+                                            <button 
+                                                onClick={handleGenerateAll}
+                                                disabled={isBulkGenerating}
+                                                className={`w-full md:w-auto px-6 py-2 rounded font-bold text-sm shadow-lg transition flex items-center justify-center gap-2 ${isBulkGenerating ? 'bg-gray-600 cursor-wait' : 'bg-green-600 hover:bg-green-500 text-white'}`}
+                                            >
+                                                {isBulkGenerating ? (
+                                                    <>
+                                                        <div className="loader h-4 w-4 border-2"></div> 
+                                                        {bulkProgress || 'Processing...'}
+                                                    </>
+                                                ) : (
+                                                    <>🚀 Generate All Pages</>
+                                                )}
+                                            </button>
+
+                                            <button
+                                                onClick={downloadPDF}
+                                                disabled={isPdfGenerating}
+                                                className={`w-full md:w-auto px-6 py-2 rounded font-bold text-sm shadow-lg transition flex items-center justify-center gap-2 ${isPdfGenerating ? 'bg-gray-600 cursor-wait' : 'bg-red-600 hover:bg-red-500 text-white'}`}
+                                            >
+                                                 {isPdfGenerating ? 'Compiling PDF...' : '📄 Download PDF'}
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* Cover Section */}
+                                    <div className="glass-panel p-6 rounded-xl border-l-4 border-yellow-500">
+                                        <div className="flex flex-col md:flex-row gap-6">
+                                            <div className="flex-1">
+                                                <span className="bg-yellow-600 text-white text-xs font-bold px-2 py-1 rounded">BOOK COVER</span>
+                                                <h3 className="text-lg font-semibold text-gray-200 mt-2 mb-2">{storyData.cover.scene_description}</h3>
+                                                <div className="bg-gray-900 p-3 rounded text-xs text-gray-400 font-mono border border-gray-700">
+                                                    <span className="text-yellow-400 select-none">PROMPT: </span>
+                                                    {storyData.cover.image_prompt}
+                                                </div>
+                                            </div>
+                                            <div className="md:w-64 flex-shrink-0 flex flex-col gap-2">
+                                                {storyData.cover.generatedImage ? (
+                                                    <div className="relative group">
+                                                        <img src={storyData.cover.generatedImage} className="w-full aspect-a4 object-cover rounded-lg border border-gray-600 shadow-lg bg-black" alt="Cover" />
+                                                        <a href={storyData.cover.generatedImage} download="cover.png" className="absolute bottom-2 right-2 bg-black/70 p-1.5 rounded text-white opacity-0 group-hover:opacity-100 transition">
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                                        </a>
+                                                    </div>
+                                                ) : (
+                                                    <button 
+                                                        onClick={() => generateImageRequest(storyData.cover.image_prompt, 'cover', null)}
+                                                        disabled={generatingImages['cover'] || isBulkGenerating}
+                                                        className="w-full aspect-a4 rounded-lg border-2 border-dashed border-gray-600 flex flex-col items-center justify-center hover:bg-gray-800 hover:border-yellow-500 transition group"
+                                                    >
+                                                        {generatingImages['cover'] ? <div className="loader border-t-yellow-500"></div> : <div className="text-3xl mb-2 group-hover:scale-110 transition">🖼️</div>}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    {/* Pages */}
+                                    {storyData.pages.map((page, index) => (
+                                        <div key={index} className="glass-panel p-6 rounded-xl border-l-4 border-blue-500 transition hover:bg-gray-800">
+                                            <div className="flex flex-col md:flex-row gap-6">
+                                                {/* Text Content */}
+                                                <div className="flex-1">
+                                                    <div className="flex items-center gap-2 mb-3">
+                                                        <span className="bg-gray-700 text-white text-xs font-bold px-2 py-1 rounded">Page {page.page_number}</span>
+                                                    </div>
+                                                    <h3 className="text-lg font-semibold text-gray-200 mb-2">{page.scene_description}</h3>
+                                                    <div className="bg-gray-900 p-3 rounded text-xs text-gray-400 font-mono border border-gray-700">
+                                                        <span className="text-blue-400 select-none">PROMPT: </span>
+                                                        {page.image_prompt}
+                                                    </div>
+                                                </div>
+
+                                                {/* Image Generation Area */}
+                                                <div className="md:w-64 flex-shrink-0 flex flex-col gap-2">
+                                                    {page.generatedImage ? (
+                                                        <div className="relative group">
+                                                            <img src={page.generatedImage} className="w-full aspect-a4 object-cover rounded-lg border border-gray-600 shadow-lg bg-black" alt={`Page ${page.page_number}`} />
+                                                            <a 
+                                                                href={page.generatedImage} 
+                                                                download={`page-${page.page_number}.png`}
+                                                                className="absolute bottom-2 right-2 bg-black/70 p-1.5 rounded text-white opacity-0 group-hover:opacity-100 transition"
+                                                                title="Download"
+                                                            >
+                                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                                            </a>
+                                                        </div>
+                                                    ) : (
+                                                        <button 
+                                                            onClick={() => generateImageRequest(page.image_prompt, 'page', index)}
+                                                            disabled={generatingImages[index] || isBulkGenerating}
+                                                            className="w-full aspect-a4 rounded-lg border-2 border-dashed border-gray-600 flex flex-col items-center justify-center hover:bg-gray-800 hover:border-blue-500 transition group"
+                                                        >
+                                                            {generatingImages[index] ? (
+                                                                <div className="loader border-t-blue-500"></div>
+                                                            ) : (
+                                                                <>
+                                                                    <div className="text-3xl mb-2 group-hover:scale-110 transition">🎨</div>
+                                                                    <span className="text-xs text-gray-400 font-medium">Generate Image</span>
+                                                                </>
+                                                            )}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<StoryBot />);
+    </script>
+</body>
+</html>
