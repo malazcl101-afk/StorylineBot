@@ -125,6 +125,8 @@
                      msg = "💳 BILLING REQUIRED: The image model requires a generic Google Cloud project with billing enabled. Try a different API key or check your quotas.";
                 } else if (errString.includes('503') || errString.includes('overloaded')) {
                      msg = "🐢 SERVICE OVERLOADED: Google's AI servers are currently very busy. I tried retrying multiple times but they remain overloaded. Please wait 1-2 minutes and try again.";
+                } else if (errString.includes('not found') || errString.includes('404')) {
+                     msg = "❌ MODEL NOT FOUND: Your API key doesn't have access to the requested model. Please ensure you are using a valid Google AI Studio key.";
                 } else {
                     msg += " " + err.message;
                 }
@@ -224,19 +226,15 @@
                 const id = type === 'cover' ? 'cover' : index;
                 setGeneratingImages(prev => ({ ...prev, [id]: true }));
                 
-                // --- CONSTRUCT THE CONSISTENT PROMPT ---
-                // We combine: [Art Style] + [Character Look] + [Scene Action] + [Negative Constraints]
-                // This ensures every image uses the exact same character definition.
-                
                 const style = storyData.art_style_prompt || "Children's book illustration";
                 const character = storyData.character_bible || "";
                 
-                // For coloring pages, we force strict line art constraints
                 const coloringConstraints = styleMode === 'coloring_page' 
                     ? "black and white, thick clean lines, uncolored, white background, sketchbook style, " 
                     : "";
 
                 const finalPrompt = `
+                    Generate an image.
                     ${coloringConstraints}
                     ${style}.
                     Character: ${character}.
@@ -246,49 +244,76 @@
                 `.replace(/\s+/g, ' ').trim();
 
                 try {
-                    // ATTEMPT: Try Imagen 4.0 via Predict (Primary for Image Generation)
-                    const fetchWithRetry = async () => {
-                        const res = await fetch(
-                            `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${apiKey}`,
-                            {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    instances: [{ prompt: finalPrompt }],
-                                    parameters: { sampleCount: 1, aspectRatio: "3:4" }
-                                })
-                            }
-                        );
-                        if (res.status === 503 || res.status === 429) {
-                            throw new Error(`Server returned ${res.status}`);
+                    let imgUrl = null;
+
+                    // ATTEMPT 1: Try Gemini 2.0 Flash Experimental (Works with many Free keys)
+                    try {
+                        const genAI = new GoogleGenerativeAI(apiKey);
+                        const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" });
+                        
+                        // Use retry for the SDK call as well
+                        const result = await retryOperation(() => model.generateContent(finalPrompt));
+                        const response = await result.response;
+                        
+                        // Gemini 2.0 Flash Exp returns images in parts inline
+                        const parts = response.candidates?.[0]?.content?.parts;
+                        const imagePart = parts?.find(p => p.inlineData);
+
+                        if (imagePart) {
+                             imgUrl = `data:${imagePart.inlineData.mimeType};base64,${imagePart.inlineData.data}`;
                         }
-                        return res;
-                    };
-
-                    const response = await retryOperation(fetchWithRetry);
-
-                    if (!response.ok) {
-                        let errorDetails = response.statusText;
-                        try {
-                            const errorData = await response.json();
-                            if (errorData.error && errorData.error.message) {
-                                errorDetails = errorData.error.message;
-                            }
-                        } catch (e) { }
-                        throw new Error(errorDetails);
+                    } catch (e) {
+                        console.warn("Gemini 2.0 Flash Exp failed, falling back to Imagen...", e);
                     }
 
-                    const data = await response.json();
-                    let imgUrl = "";
-                    if (data.predictions && data.predictions[0] && data.predictions[0].bytesBase64Encoded) {
-                         imgUrl = `data:image/png;base64,${data.predictions[0].bytesBase64Encoded}`;
-                    } else if (data.predictions && data.predictions[0] && data.predictions[0].mimeType) {
-                        imgUrl = `data:${data.predictions[0].mimeType};base64,${data.predictions[0].bytesBase64Encoded}`;
-                    } else {
-                        throw new Error("No image data found in response");
+                    // ATTEMPT 2: Fallback to Imagen 3.0 (If Gemini 2.0 failed or yielded no image)
+                    if (!imgUrl) {
+                        const fetchWithRetry = async () => {
+                            const res = await fetch(
+                                `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-001:predict?key=${apiKey}`,
+                                {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                        instances: [{ prompt: finalPrompt }],
+                                        parameters: { sampleCount: 1, aspectRatio: "3:4" }
+                                    })
+                                }
+                            );
+                            if (res.status === 503 || res.status === 429) {
+                                throw new Error(`Server returned ${res.status}`);
+                            }
+                            return res;
+                        };
+
+                        const response = await retryOperation(fetchWithRetry);
+
+                        if (!response.ok) {
+                            let errorDetails = response.statusText;
+                            try {
+                                const errorData = await response.json();
+                                if (errorData.error && errorData.error.message) {
+                                    errorDetails = errorData.error.message;
+                                }
+                            } catch (e) { }
+                            throw new Error(errorDetails);
+                        }
+
+                        const data = await response.json();
+                        if (data.predictions && data.predictions[0] && data.predictions[0].bytesBase64Encoded) {
+                             imgUrl = `data:image/png;base64,${data.predictions[0].bytesBase64Encoded}`;
+                        } else if (data.predictions && data.predictions[0] && data.predictions[0].mimeType) {
+                            imgUrl = `data:${data.predictions[0].mimeType};base64,${data.predictions[0].bytesBase64Encoded}`;
+                        } else {
+                            throw new Error("No image data found in response");
+                        }
                     }
                     
-                    updateImageState(type, index, imgUrl);
+                    if (imgUrl) {
+                        updateImageState(type, index, imgUrl);
+                    } else {
+                        throw new Error("Both generation methods failed to produce an image.");
+                    }
 
                 } catch (err) {
                     if (!isBulkGenerating) {
